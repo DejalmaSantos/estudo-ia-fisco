@@ -6,19 +6,25 @@
   <title>Estudo IA — Apostilas & Leis</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
+    * { box-sizing: border-box; }
     body { font-family: Arial, sans-serif; margin: 0; background: #111827; color: #f9fafb; }
-    .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
     .topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: #1f2937; padding: 15px; border-radius: 10px; margin-bottom: 16px; }
-    .grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
-    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
-    .card { background: #1f2937; border-radius: 10px; padding: 15px; }
-    .topic-btn { width: 100%; text-align: left; background: #374151; color: #fff; border: none; padding: 10px; border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #1f2937; border-radius: 10px; padding: 16px; }
+    .topic-list { max-height: 70vh; overflow-y: auto; padding-right: 4px; }
+    .topic-btn { width: 100%; text-align: left; background: #374151; color: #fff; border: none; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; cursor: pointer; font-size: 13px; line-height: 1.35; }
+    .topic-btn:hover { background: #4b5563; }
     .topic-btn.active { background: #2563eb; font-weight: bold; }
-    button.primary { background: #10b981; color: #06281e; font-weight: bold; border: none; padding: 10px 14px; border-radius: 8px; cursor: pointer; }
-    button.secondary { background: #4b5563; color: #fff; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
-    select, input[type="password"] { padding: 8px; border-radius: 6px; border: 1px solid #4b5563; background: #111827; color: #fff; }
-    pre { white-space: pre-wrap; background: #111827; padding: 14px; border-radius: 8px; line-height: 1.5; }
-    .meta { font-size: 12px; color: #9ca3af; margin-bottom: 10px; }
+    .topic-pages { display: block; font-size: 11px; color: #d1d5db; margin-top: 3px; opacity: 0.9; }
+    button.primary { background: #10b981; color: #06281e; font-weight: bold; border: none; padding: 11px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+    button.secondary { background: #4b5563; color: #fff; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+    select, input[type="password"] { padding: 8px 10px; border-radius: 6px; border: 1px solid #4b5563; background: #111827; color: #fff; }
+    .conteudo-box { background: #111827; padding: 16px; border-radius: 8px; line-height: 1.6; max-height: 420px; overflow-y: auto; white-space: pre-line; font-size: 14px; border: 1px solid #374151; }
+    .aula-box { background: #0f172a; padding: 18px; border-radius: 8px; line-height: 1.65; white-space: pre-wrap; font-size: 14px; border: 1px solid #1e293b; }
+    .meta { font-size: 12px; color: #9ca3af; margin-top: 4px; }
+    .badge { display: inline-block; background: #1e3a8a; color: #bfdbfe; padding: 3px 8px; border-radius: 6px; font-size: 12px; margin-bottom: 10px; }
   </style>
 </head>
 <body>
@@ -41,29 +47,32 @@
     </div>
 
     <div class="card" style="margin-bottom:16px;">
-      <label style="font-size:13px; color:#d1d5db;">Chave API Gemini (opcional no teste — salva só no seu navegador):</label><br/>
-      <input type="password" id="apiKeyInput" placeholder="Cole sua API key aqui ou deixe vazio para copiar o prompt" style="width:100%; max-width:460px; margin-top:6px;" />
+      <label style="font-size:13px; color:#d1d5db;">Chave API Gemini (salva apenas no seu navegador):</label><br/>
+      <input type="password" id="apiKeyInput" placeholder="Cole sua API key aqui ou deixe vazio para gerar o prompt" style="width:100%; max-width:480px; margin-top:6px;" />
       <button class="secondary" onclick="salvarApiKey()">Salvar chave</button>
     </div>
 
     <div class="grid">
       <div class="card">
-        <h3>Tópicos / Assuntos</h3>
-        <div id="listaTopicos">Envie um PDF para extrair os tópicos.</div>
+        <h3 style="margin-top:0;">Tópicos / Assuntos</h3>
+        <div id="listaTopicos" class="topic-list">Envie um PDF para separar os assuntos.</div>
       </div>
 
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-          <h3 id="tituloTopicoAtivo" style="margin:0;">Selecione um tópico</h3>
+          <div>
+            <div class="badge" id="badgePaginas">Páginas: -</div>
+            <h3 id="tituloTopicoAtivo" style="margin:0;">Selecione um tópico</h3>
+          </div>
           <button class="primary" onclick="gerarAulaCompleta()">Dê uma aula completa sobre esse assunto</button>
         </div>
         <div class="meta" id="infoSalvo"></div>
 
-        <h4>Conteúdo do Tópico Selecionado</h4>
-        <pre id="conteudoTopicoAtivo">Nenhum assunto selecionado.</pre>
+        <h4>Conteúdo Extraído do Assunto</h4>
+        <div id="conteudoTopicoAtivo" class="conteudo-box">Nenhum assunto selecionado.</div>
 
         <h4>Aula Completa (IA)</h4>
-        <pre id="resultadoAula">Clique em "Dê uma aula completa sobre esse assunto" para gerar.</pre>
+        <div id="resultadoAula" class="aula-box">Clique em "Dê uma aula completa sobre esse assunto" para gerar.</div>
       </div>
     </div>
   </div>
@@ -72,7 +81,7 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-    const STORAGE_KEY = "prototipo_estudo_ia_v1";
+    const STORAGE_KEY = "prototipo_estudo_ia_v2";
     let estado = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
       nomeArquivo: null,
       modo: "apostila",
@@ -100,47 +109,160 @@
       salvarEstado();
     });
 
+    // Junta letras espaçadas como "F o r a d a C a i x a" e limpa pontilhados
+    function limparTexto(texto) {
+      return texto
+        .replace(/(?:\b[A-Za-zÀ-ú]\s+){2,}[A-Za-zÀ-ú]\b/g, (match) => match.replace(/\s+/g, ""))
+        .replace(/\.{4,}/g, " ")
+        .replace(/[ \t]+/g, " ")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+    }
+
+    function extrairPaginas(paginasArray, modo) {
+      const topicos = [];
+
+      if (modo === "lei") {
+        let atual = null;
+        for (const p of paginasArray) {
+          const matches = [...p.texto.matchAll(/(?:^|\n)\s*(Art\.\s*\d+[º°]?[^\n]{0,90})/gi)];
+          if (matches.length === 0) {
+            if (atual) {
+              atual.conteudo += `\n[Pág ${p.num}] ${p.texto}`;
+              if (!atual.paginas.includes(p.num)) atual.paginas.push(p.num);
+            }
+          } else {
+            matches.forEach((m, idx) => {
+              const inicio = m.index;
+              const fim = idx + 1 < matches.length ? matches[idx + 1].index : p.texto.length;
+              const trecho = p.texto.slice(inicio, fim).trim();
+              const titulo = limparTexto(m[1]).slice(0, 90);
+              atual = {
+                titulo,
+                paginas: [p.num],
+                conteudo: `[Pág ${p.num}] ${trecho}`
+              };
+              topicos.push(atual);
+            });
+          }
+        }
+        return topicos.length ? topicos : [{
+          titulo: "Lei Completa",
+          paginas: paginasArray.map((x) => x.num),
+          conteudo: paginasArray.map((x) => `[Pág ${x.num}] ${x.texto}`).join("\n\n")
+        }];
+      }
+
+      // Modo Apostila: identifica títulos/cabeçalhos relevantes e agrupa o conteúdo
+      const titulosConhecidos = [
+        "IPVA", "ITCMD", "ICMS",
+        "FATO GERADOR", "MOMENTO DA OCORRÊNCIA", "LOCAL DA OCORRÊNCIA",
+        "BASE DE CÁLCULO", "ALÍQUOTAS", "ALÍQUOTA",
+        "SUJEITO PASSIVO", "SUJEITOS DA OBRIGAÇÃO TRIBUTÁRIA",
+        "DEFINIÇÕES FUNDAMENTAIS", "DOAÇÃO", "IMUNIDADES", "NÃO INCIDÊNCIA",
+        "DOAÇÕES SUCESSIVAS", "FISCALIZAÇÃO",
+        "SUBSTITUIÇÃO TRIBUTÁRIA", "CREDITAMENTO", "HIPÓTESES DE CREDITAMENTO",
+        "PORTAL DO DIFAL", "ESSENCIALIDADE", "LEI COMPLEMENTAR 24/1975",
+        "IMPORTAÇÕES", "NÃO CUMULATIVIDADE", "ARRENDAMENTO MERCANTIL"
+      ];
+
+      let blocoAtual = null;
+      let contextoImposto = "";
+
+      for (const p of paginasArray) {
+        const linhas = p.texto.split("\n").map((l) => l.trim()).filter(Boolean);
+
+        for (const linha of linhas) {
+          const limpa = limparTexto(linha);
+          if (limpa.includes("Preparado exclusivamente para") || limpa.includes("concurseiroforadacaixa.com.br")) {
+            continue;
+          }
+
+          if (/^(IPVA|ITCMD|ICMS)\b/i.test(limpa) && limpa.length < 75) {
+            contextoImposto = limpa.split(" - ")[0].toUpperCase();
+          }
+
+          const ehTituloMaiusculo =
+            limpa.length >= 4 &&
+            limpa.length <= 75 &&
+            limpa === limpa.toUpperCase() &&
+            !/^\d+$/.test(limpa) &&
+            !/^PÁG\b/i.test(limpa);
+
+          const bateComConhecido = titulosConhecidos.some((t) =>
+            limpa.toUpperCase().startsWith(t)
+          );
+
+          if ((ehTituloMaiusculo || bateComConhecido) && !limpa.toUpperCase().includes("SUMÁRIO")) {
+            const tituloFormatado = contextoImposto && !limpa.toUpperCase().startsWith(contextoImposto)
+              ? `${contextoImposto} — ${limpa}`
+              : limpa;
+
+            // Se o último tópico tem o mesmo título, apenas anexa conteúdo e página
+            const ultimo = topicos[topicos.length - 1];
+            if (ultimo && ultimo.titulo.toLowerCase() === tituloFormatado.toLowerCase()) {
+              blocoAtual = ultimo;
+              if (!blocoAtual.paginas.includes(p.num)) blocoAtual.paginas.push(p.num);
+              continue;
+            }
+
+            blocoAtual = {
+              titulo: tituloFormatado,
+              paginas: [p.num],
+              conteudo: `[Pág ${p.num}]`
+            };
+            topicos.push(blocoAtual);
+          } else if (blocoAtual) {
+            if (!blocoAtual.paginas.includes(p.num)) blocoAtual.paginas.push(p.num);
+            blocoAtual.conteudo += `\n${limpa}`;
+          }
+        }
+      }
+
+      return topicos.filter((t) => t.conteudo.length > 60);
+    }
+
     document.getElementById("pdfInput").addEventListener("change", async (e) => {
       const arquivo = e.target.files[0];
       if (!arquivo) return;
 
-      document.getElementById("materialStatus").textContent = "Lendo PDF e separando tópicos...";
+      document.getElementById("materialStatus").textContent = "Lendo páginas e separando assuntos...";
       const buffer = await arquivo.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
 
-      let textoCompleto = "";
+      const paginasArray = [];
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
         const content = await page.getTextContent();
-        const strings = content.items.map((item) => item.str).join(" ");
-        textoCompleto += `\n[Pág ${p}] ${strings}\n`;
+        let textoPagina = "";
+        let ultimoY = null;
+
+        for (const item of content.items) {
+          const y = item.transform ? Math.round(item.transform[5]) : null;
+          if (ultimoY !== null && y !== null && Math.abs(y - ultimoY) > 6) {
+            textoPagina += "\n";
+          }
+          textoPagina += item.str + " ";
+          ultimoY = y;
+        }
+
+        paginasArray.push({
+          num: p,
+          texto: limparTexto(textoPagina)
+        });
       }
 
-      const novosTopicos = fatiarTexto(textoCompleto, estado.modo);
-
-      // Substitui o PDF mantendo aulas já salvas para títulos iguais
       estado.nomeArquivo = arquivo.name;
-      estado.topicos = novosTopicos;
+      estado.topicos = extrairPaginas(paginasArray, estado.modo);
       estado.indiceAtivo = 0;
       salvarEstado();
       renderizarTudo();
     });
 
-    function fatiarTexto(texto, modo) {
-      const regex = modo === "lei"
-        ? /(?=\bArt\.\s*\d+[º°]?)/g
-        : /(?=\n[A-ZÀ-Ú][A-ZÀ-Ú\s\-]{4,}(?:\s|\n))/g;
-
-      const blocos = texto.split(regex).map((b) => b.trim()).filter((b) => b.length > 80);
-      if (blocos.length === 0) {
-        return [{ titulo: "Documento Completo", conteudo: texto.slice(0, 12000) }];
-      }
-
-      return blocos.slice(0, 60).map((bloco, idx) => {
-        const primeiraLinha = bloco.split("\n")[0].replace(/\[Pág \d+\]/g, "").trim();
-        const titulo = primeiraLinha.slice(0, 80) || `Tópico ${idx + 1}`;
-        return { titulo, conteudo: bloco.slice(0, 10000) };
-      });
+    function formatarPaginas(paginas = []) {
+      if (!paginas.length) return "Páginas: -";
+      if (paginas.length === 1) return `Página ${paginas[0]}`;
+      return `Páginas ${paginas[0]} a ${paginas[paginas.length - 1]} (${paginas.length} pág.)`;
     }
 
     function renderizarTudo() {
@@ -149,14 +271,22 @@
 
       if (estado.nomeArquivo) {
         document.getElementById("materialStatus").textContent =
-          `Arquivo ativo: ${estado.nomeArquivo} (${estado.topicos.length} tópicos)`;
+          `Arquivo: ${estado.nomeArquivo} • ${estado.topicos.length} assuntos encontrados`;
+      }
+
+      if (!estado.topicos.length) {
+        listaEl.textContent = "Nenhum assunto extraído ainda. Envie um PDF.";
+        return;
       }
 
       estado.topicos.forEach((topico, idx) => {
         const btn = document.createElement("button");
         btn.className = "topic-btn" + (idx === estado.indiceAtivo ? " active" : "");
         const temAula = estado.aulasSalvas[topico.titulo] ? " ✅" : "";
-        btn.textContent = `${idx + 1}. ${topico.titulo}${temAula}`;
+        btn.innerHTML = `
+          ${idx + 1}. ${topico.titulo}${temAula}
+          <span class="topic-pages">${formatarPaginas(topico.paginas)}</span>
+        `;
         btn.onclick = () => {
           estado.indiceAtivo = idx;
           salvarEstado();
@@ -168,31 +298,32 @@
       const ativo = estado.topicos[estado.indiceAtivo];
       if (!ativo) return;
 
+      document.getElementById("badgePaginas").textContent = formatarPaginas(ativo.paginas);
       document.getElementById("tituloTopicoAtivo").textContent = ativo.titulo;
       document.getElementById("conteudoTopicoAtivo").textContent = ativo.conteudo;
 
       if (estado.aulasSalvas[ativo.titulo]) {
-        document.getElementById("infoSalvo").textContent = "Aula carregada do cache salvo.";
+        document.getElementById("infoSalvo").textContent = "Aula carregada do cache salvo neste navegador.";
         document.getElementById("resultadoAula").textContent = estado.aulasSalvas[ativo.titulo];
       } else {
-        document.getElementById("infoSalvo").textContent = "Ainda não gerada para este tópico.";
+        document.getElementById("infoSalvo").textContent = "Aula ainda não gerada para este assunto.";
         document.getElementById("resultadoAula").textContent =
-          'Clique em "Dê uma aula completa sobre esse assunto".';
+          'Clique em "Dê uma aula completa sobre esse assunto" para gerar.';
       }
     }
 
     async function gerarAulaCompleta() {
       const ativo = estado.topicos[estado.indiceAtivo];
       if (!ativo) {
-        alert("Envie um PDF e escolha um tópico primeiro.");
+        alert("Selecione um assunto primeiro.");
         return;
       }
 
-      const prompt = `Você é um mentor para o cargo de Auditor Fiscal. Fale em tom informal, direto e parceiro.
-Assunto selecionado: ${ativo.titulo}
+      const prompt = `Você é um mentor especialista para o cargo de Auditor Fiscal. Fale em tom informal, direto e parceiro.
+Assunto selecionado: ${ativo.titulo} (${formatarPaginas(ativo.paginas)})
 Tipo de material: ${estado.modo}
-Conteúdo base:
-${ativo.conteudo}
+Conteúdo extraído:
+${ativo.conteudo.slice(0, 9000)}
 
 Entregue uma aula completa estruturada exatamente nestas 4 partes:
 1. Explicação completa do básico ao avançado (linguagem simples e fácil de fixar, com analogias).
@@ -203,7 +334,7 @@ Entregue uma aula completa estruturada exatamente nestas 4 partes:
       const resEl = document.getElementById("resultadoAula");
       if (!estado.apiKey) {
         resEl.textContent =
-          "Sem chave API configurada — aqui está o prompt pronto para você colar na IA:\n\n" + prompt;
+          "Sem chave API configurada — copie este prompt e cole na IA:\n\n" + prompt;
         return;
       }
 
