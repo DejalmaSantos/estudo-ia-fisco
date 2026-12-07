@@ -139,9 +139,103 @@
 
     function limparEspacosLetras(txt) {
       return txt
-        .replace(/(?:\b[A-Za-zÀ-ú]\s+){2,}[A-Za-zÀ-ú]\b/g, (m) => m.replace(/\s+/g, ""))
+        .replace(/(?: [A-Za-zÀ-ú]\s+){2,}[A-Za-zÀ-ú] /g, (m) => m.replace(/\s+/g, ""))
         .replace(/\s+/g, " ")
         .trim();
+    }
+
+    function normalizarTexto(txt) {
+      return limparEspacosLetras(txt || "")
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function extrairSumarioPaginas(paginasTexto, totalPaginas) {
+      const candidatas = paginasTexto.slice(0, Math.min(10, totalPaginas));
+      const linhasSumario = [];
+
+      for (const p of candidatas) {
+        const rawItems = p.brutoItens || [];
+        let textoLinhas = p.texto;
+
+        if (rawItems.length && typeof rawItems[0].transform?.[5] === "number") {
+          const buckets = [];
+          for (const item of rawItems) {
+            if (!item.str || !item.str.trim()) continue;
+            const y = Math.round(item.transform[5]);
+            let bucket = buckets.find((b) => Math.abs(b.y - y) <= 3);
+            if (!bucket) {
+              bucket = { y, partes: [] };
+              buckets.push(bucket);
+            }
+            bucket.partes.push(item.str);
+          }
+          buckets.sort((a, b) => b.y - a.y);
+          textoLinhas = buckets.map((b) => limparEspacosLetras(b.partes.join(" "))).join("
+");
+        }
+
+        const normPag = normalizarTexto(textoLinhas);
+        const pareceSumario = / sumario | indice /.test(normPag) ||
+          (textoLinhas.match(/\.{2,}\s*\d{1,3}\s*$/gm)?.length >= 3);
+
+        if (!pareceSumario) continue;
+
+        const linhas = textoLinhas.split(/
+?
+/);
+        for (const linha of linhas) {
+          const limpa = linha.replace(/\s+/g, " ").trim();
+          if (!limpa || limpa.length < 4) continue;
+          if (/^(sum[áa]rio|[íi]ndice|p[áa]gina|p[áa]g\.?)$/i.test(limpa)) continue;
+
+          const match = limpa.match(/^(.+?)(?:\s*\.{2,}\s*|\s{2,}|\s+)(\d{1,3})$/);
+          if (!match) continue;
+
+          const titulo = match[1]
+            .replace(/^[IVXLCDM]+\s*[-–—.]\s*/i, "")
+            .replace(/^\d+(?:\.\d+)*\s*[-–—.)]?\s*/, "")
+            .replace(/\.+$/, "")
+            .trim();
+
+          const pag = parseInt(match[2], 10);
+          if (titulo.length >= 3 && pag >= 1 && pag <= totalPaginas) {
+            linhasSumario.push({ titulo, pagInicio: pag });
+          }
+        }
+      }
+
+      if (linhasSumario.length < 2) return [];
+
+      const filtrados = [];
+      let ultimaPag = 0;
+      for (const item of linhasSumario) {
+        if (item.pagInicio >= ultimaPag) {
+          filtrados.push(item);
+          ultimaPag = item.pagInicio;
+        }
+      }
+
+      const unicos = [];
+      for (const item of filtrados) {
+        const anterior = unicos[unicos.length - 1];
+        if (!anterior || anterior.titulo.toLowerCase() !== item.titulo.toLowerCase()) {
+          unicos.push(item);
+        }
+      }
+
+      return unicos.map((item, idx) => {
+        const prox = unicos[idx + 1];
+        const pagFim = prox ? Math.max(item.pagInicio, prox.pagInicio - 1) : totalPaginas;
+        return {
+          titulo: item.titulo,
+          pagInicio: item.pagInicio,
+          pagFim
+        };
+      });
     }
 
     function detectarTopicos(paginasTexto, modo) {
@@ -151,7 +245,7 @@
       if (modo === "lei") {
         const encontrados = [];
         for (const p of paginasTexto) {
-          const arts = [...p.texto.matchAll(/\bArt\.\s*\d+[º°]?/gi)].map((m) => m[0]);
+          const arts = [...p.texto.matchAll(/ Art\.\s*\d+[º°]?/gi)].map((m) => m[0]);
           if (arts.length) {
             encontrados.push({
               titulo: `Pág. ${p.num} — ${arts[0]} (até ${arts[arts.length - 1]})`,
@@ -160,49 +254,71 @@
             });
           }
         }
-        return encontrados.length ? encontrados : [{
-          titulo: "Lei Completa",
-          pagInicio: 1,
-          pagFim: total
-        }];
+        return encontrados.length
+          ? encontrados
+          : [{ titulo: "Lei Completa", pagInicio: 1, pagFim: total }];
       }
 
-      const principais = [
-        { titulo: "IPVA", regex: /IPVA\s*[-–—]?\s*IMPOSTO SOBRE A PROPRIEDADE/i },
-        { titulo: "ITCMD", regex: /ITCMD\s*[-–—]?\s*IMPOSTO TRANSMISSÃO/i },
-        { titulo: "ICMS", regex: /ICMS\s*[-–—]?\s*IMPOSTO SOBRE A CIRCULAÇÃO/i }
+      // 1) Tenta extrair o sumário real do PDF
+      const doSumario = extrairSumarioPaginas(paginasTexto, total);
+      if (doSumario.length >= 2) {
+        return doSumario;
+      }
+
+      // 2) Reforço por catálogo de temas
+      const catalogoTopicos = [
+        { titulo: "Conceitos Fundamentais", patterns: [/conceitos?\s+fundamenta(is|l)/, /definicao\s+de\s+tributo/, /ctn\s*,\s*art\.?\s*3/] },
+        { titulo: "Espécies Tributárias", patterns: [/especies?\s+tributaria/, /teoria\s+tripartida/, /teoria\s+pentapartida/] },
+        { titulo: "Princípios Gerais do Sistema Tributário Nacional", patterns: [/principios?\s+(gerais?\s+)?(do\s+sistema\s+tributario|constitucionais?\s+tributario)/, /principio\s+da\s+legalidade/, /anterioridade\s+(anual|nonagesimal)/] },
+        { titulo: "Limitações Constitucionais ao Poder de Tributar", patterns: [/limitac[oa]es?\s+constitucionais?\s+ao\s+poder\s+de\s+tributar/, /imunidade[s]?\s+tributaria/] },
+        { titulo: "Competência Tributária e Repartição de Receitas", patterns: [/competencia\s+tributaria/, /reparticao\s+de\s+receitas?\s+tributaria/] },
+        { titulo: "Legislação Tributária", patterns: [/legislacao\s+tributaria/, /vigencia\s+e\s+aplicacao\s+da\s+legislacao/] },
+        { titulo: "Obrigação Tributária", patterns: [/obrigacao\s+tributaria/, /fato\s+gerador/, /sujeito\s+ativo\s+e\s+passivo/] },
+        { titulo: "Responsabilidade Tributária", patterns: [/responsabilidade\s+tributaria/, /sucessao\s+tributaria/, /responsabilidade\s+de\s+terceiros/] },
+        { titulo: "Crédito Tributário, Lançamento, Suspensão, Extinção e Exclusão", patterns: [/credito\s+tributario/, /lancamento\s+tributario/, /suspensao\s+do\s+credito/, /extincao\s+do\s+credito/, /exclusao\s+do\s+credito/, /decadencia\s+e\s+prescricao/] },
+        { titulo: "Administração Tributária e Dívida Ativa", patterns: [/administracao\s+tributaria/, /divida\s+ativa/, /certidoes?\s+negativa/] },
+        { titulo: "IPVA", patterns: [/ ipva /, /propriedade\s+de\s+veiculos?\s+automotores?/] },
+        { titulo: "ITCMD", patterns: [/ itcmd /, /transmissao\s+causa\s+mortis\s+e\s+doacao/] },
+        { titulo: "ICMS", patterns: [/ icms /, /circulacao\s+de\s+mercadorias/] },
+        { titulo: "IPTU, ITBI e ISSQN", patterns: [/ iptu /, / itbi /, / iss(qn)? /] },
+        { titulo: "Reforma Tributária — IBS e CBS", patterns: [/reforma\s+tributaria/, / ibs .* cbs | cbs .* ibs /, /ec\s*132/, /lc\s*214/] },
+        { titulo: "Simples Nacional (LC 123/06)", patterns: [/simples\s+nacional/, /lc\s*123/] },
+        { titulo: "Execução Fiscal e Crimes Tributários", patterns: [/execucao\s+fiscal/, /lei\s*6\.?830/, /crimes?\s+contra\s+a\s+ordem\s+tributaria/, /lei\s*8\.?137/] }
       ];
 
       const ocorrencias = [];
-      for (const item of principais) {
-        const idxPag = paginasTexto.findIndex((p) => p.num > 2 && item.regex.test(p.texto));
-        if (idxPag !== -1) {
-          ocorrencias.push({ titulo: item.titulo, pagInicio: paginasTexto[idxPag].num });
+      for (const item of catalogoTopicos) {
+        const pagEncontrada = paginasTexto.find((p) => {
+          const norm = normalizarTexto(p.texto);
+          return item.patterns.some((rx) => rx.test(norm));
+        });
+        if (pagEncontrada) {
+          ocorrencias.push({ titulo: item.titulo, pagInicio: pagEncontrada.num });
         }
       }
 
-      if (ocorrencias.length >= 2) {
-        ocorrencias.sort((a, b) => a.pagInicio - b.pagInicio);
-        return ocorrencias.map((oc, i) => {
-          const prox = ocorrencias[i + 1];
+      const mapaUnico = new Map();
+      for (const oc of ocorrencias.sort((a, b) => a.pagInicio - b.pagInicio)) {
+        if (!mapaUnico.has(oc.titulo)) {
+          mapaUnico.set(oc.titulo, oc);
+        }
+      }
+
+      const ordenados = [...mapaUnico.values()];
+      if (ordenados.length > 0) {
+        return ordenados.map((oc, idx) => {
+          const prox = ordenados[idx + 1];
           const pagFim = prox ? Math.max(oc.pagInicio, prox.pagInicio - 1) : total;
-          return {
-            titulo: oc.titulo,
-            pagInicio: oc.pagInicio,
-            pagFim
-          };
+          return { titulo: oc.titulo, pagInicio: oc.pagInicio, pagFim };
         });
       }
 
+      // 3) Fallback em blocos de 3 páginas
       const blocos = [];
       for (let i = 0; i < total; i += 3) {
         const ini = i + 1;
         const fim = Math.min(total, i + 3);
-        blocos.push({
-          titulo: `Bloco — Páginas ${ini} a ${fim}`,
-          pagInicio: ini,
-          pagFim: fim
-        });
+        blocos.push({ titulo: `Bloco — Páginas ${ini} a ${fim}`, pagInicio: ini, pagFim: fim });
       }
       return blocos;
     }
@@ -217,7 +333,11 @@
         const page = await pdfDoc.getPage(p);
         const content = await page.getTextContent();
         const bruto = content.items.map((i) => i.str).join(" ");
-        paginasTexto.push({ num: p, texto: limparEspacosLetras(bruto) });
+        paginasTexto.push({
+          num: p,
+          texto: limparEspacosLetras(bruto),
+          brutoItens: content.items
+        });
       }
 
       const topicos = detectarTopicos(paginasTexto, modo);
@@ -245,7 +365,7 @@
         modo,
         totalPaginas,
         topicos,
-        indiceAtivo: 0, // onde você parou nesta matéria
+        indiceAtivo: 0,
         aulasSalvas: {}
       };
 
@@ -379,7 +499,9 @@
       for (let p = pagInicio; p <= pagFim; p++) {
         const page = await pdfDoc.getPage(p);
         const content = await page.getTextContent();
-        texto += `\n--- PÁGINA ${p} ---\n` + limparEspacosLetras(content.items.map((i) => i.str).join(" "));
+        texto += `
+--- PÁGINA ${p} ---
+` + limparEspacosLetras(content.items.map((i) => i.str).join(" "));
       }
       return texto;
     }
@@ -508,7 +630,9 @@ Entregue uma aula completa estruturada exatamente nestas 4 partes:
 
       if (!estado.apiKey) {
         resEl.textContent =
-          "Sem chave API configurada — copie este prompt e cole na IA:\n\n" + prompt;
+          "Sem chave API configurada — copie este prompt e cole na IA:
+
+" + prompt;
         return;
       }
 
