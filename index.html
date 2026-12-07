@@ -3,25 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Estudo IA — Visualizador de PDF & Aulas</title>
+  <title>Estudo IA — Matérias, PDF & Aulas</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     * { box-sizing: border-box; }
     body { font-family: Arial, sans-serif; margin: 0; background: #111827; color: #f9fafb; }
-    .container { max-width: 1280px; margin: 0 auto; padding: 18px; }
+    .container { max-width: 1320px; margin: 0 auto; padding: 18px; }
     .topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: #1f2937; padding: 14px 16px; border-radius: 10px; margin-bottom: 14px; }
+    .subjects-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #1f2937; padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; }
+    .subject-chip { background: #374151; color: #fff; border: 1px solid transparent; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+    .subject-chip:hover { background: #4b5563; }
+    .subject-chip.active { background: #1d4ed8; border-color: #60a5fa; font-weight: bold; }
     .grid { display: grid; grid-template-columns: 310px 1fr; gap: 16px; align-items: start; }
     @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
     .card { background: #1f2937; border-radius: 10px; padding: 16px; }
-    .topic-list { max-height: 72vh; overflow-y: auto; padding-right: 4px; }
+    .topic-list { max-height: 70vh; overflow-y: auto; padding-right: 4px; }
     .topic-btn { width: 100%; text-align: left; background: #374151; color: #fff; border: none; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; cursor: pointer; font-size: 13px; }
     .topic-btn:hover { background: #4b5563; }
     .topic-btn.active { background: #2563eb; font-weight: bold; }
     .topic-sub { display: block; font-size: 11px; color: #d1d5db; margin-top: 4px; }
     button.primary { background: #10b981; color: #06281e; font-weight: bold; border: none; padding: 11px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; }
     button.secondary { background: #4b5563; color: #fff; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; }
-    select, input[type="password"], input[type="number"] { padding: 7px 9px; border-radius: 6px; border: 1px solid #4b5563; background: #111827; color: #fff; }
-    .pdf-viewer { background: #0b0f19; border: 1px solid #374151; border-radius: 8px; padding: 14px; max-height: 72vh; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; align-items: center; }
+    button.danger { background: #7f1d1d; color: #fecaca; border: none; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 12px; }
+    select, input[type="password"], input[type="number"], input[type="text"] { padding: 7px 9px; border-radius: 6px; border: 1px solid #4b5563; background: #111827; color: #fff; }
+    .pdf-viewer { background: #0b0f19; border: 1px solid #374151; border-radius: 8px; padding: 14px; max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; align-items: center; }
     .page-wrapper { width: 100%; display: flex; flex-direction: column; align-items: center; }
     .page-label { font-size: 12px; color: #9ca3af; margin-bottom: 6px; }
     canvas.pdf-page { max-width: 100%; height: auto; border-radius: 4px; box-shadow: 0 4px 16px rgba(0,0,0,0.5); background: #fff; }
@@ -34,8 +39,8 @@
   <div class="container">
     <div class="topbar">
       <div>
-        <strong>Visualizador de PDF + Aula com IA</strong>
-        <div class="meta" id="materialStatus">Nenhum PDF carregado ainda</div>
+        <strong>Estudo IA — Central de Matérias</strong>
+        <div class="meta" id="statusGeral">Nenhuma matéria cadastrada ainda</div>
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
         <select id="modoDoc">
@@ -43,22 +48,39 @@
           <option value="lei">Modo: Lei (Câmara/Senado)</option>
         </select>
         <label class="secondary" style="cursor:pointer;">
-          Subir / Substituir PDF
-          <input type="file" id="pdfInput" accept="application/pdf" style="display:none;" />
+          + Nova Matéria (PDF)
+          <input type="file" id="novoPdfInput" accept="application/pdf" style="display:none;" />
+        </label>
+        <label class="secondary" style="cursor:pointer;" id="btnSubstituirLabel">
+          Substituir PDF da Matéria
+          <input type="file" id="substituirPdfInput" accept="application/pdf" style="display:none;" />
         </label>
       </div>
     </div>
 
-    <div class="card" style="margin-bottom:14px;">
-      <label style="font-size:13px; color:#d1d5db;">Chave API Gemini (salva apenas neste navegador):</label><br/>
-      <input type="password" id="apiKeyInput" placeholder="Cole sua API key aqui ou deixe vazio para copiar o prompt" style="width:100%; max-width:480px; margin-top:6px;" />
-      <button class="secondary" onclick="salvarApiKey()">Salvar chave</button>
+    <div class="subjects-bar" id="barraMaterias">
+      <span class="meta">Matérias do dia:</span>
+      <span class="meta" id="semMateriasMsg">Clique em "+ Nova Matéria (PDF)" para adicionar sua primeira apostila ou lei.</span>
+    </div>
+
+    <div class="card" style="margin-bottom:14px; display:flex; flex-wrap:wrap; gap:14px; align-items:end; justify-content:space-between;">
+      <div>
+        <label style="font-size:13px; color:#d1d5db;">Chave API Gemini (salva apenas neste navegador):</label><br/>
+        <input type="password" id="apiKeyInput" placeholder="Cole sua API key aqui ou deixe vazio para copiar o prompt" style="width:360px; max-width:100%; margin-top:6px;" />
+        <button class="secondary" onclick="salvarApiKey()">Salvar chave</button>
+      </div>
+
+      <div id="controlesMateriaAtiva" style="display:none; flex-wrap:wrap; gap:8px; align-items:center;">
+        <input type="text" id="inputNomeMateria" placeholder="Nome da matéria" style="width:220px;" />
+        <button class="secondary" onclick="renomearMateriaAtiva()">Renomear matéria</button>
+        <button class="danger" onclick="excluirMateriaAtiva()">Excluir matéria</button>
+      </div>
     </div>
 
     <div class="grid">
       <div class="card">
         <h3 style="margin-top:0;">Tópicos</h3>
-        <div id="listaTopicos" class="topic-list">Envie um PDF para separar os tópicos.</div>
+        <div id="listaTopicos" class="topic-list">Selecione ou adicione uma matéria para ver os tópicos.</div>
       </div>
 
       <div class="card">
@@ -88,24 +110,25 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc =
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-    const STORAGE_KEY = "prototipo_estudo_ia_v3";
-    let pdfDoc = null;
-    let totalPaginasPdf = 0;
+    const STORAGE_KEY = "prototipo_estudo_ia_materias_v1";
+
+    // Guarda o documento PDF carregado na memória por materiaId durante a sessão
+    const pdfDocsEmMemoria = {};
 
     let estado = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
-      nomeArquivo: null,
-      modo: "apostila",
-      topicos: [],
-      indiceAtivo: 0,
-      aulasSalvas: {},
+      materias: [],
+      materiaAtivaId: null,
       apiKey: ""
     };
 
     document.getElementById("apiKeyInput").value = estado.apiKey || "";
-    document.getElementById("modoDoc").value = estado.modo || "apostila";
 
     function salvarEstado() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(estado));
+    }
+
+    function obterMateriaAtiva() {
+      return estado.materias.find((m) => m.id === estado.materiaAtivaId) || null;
     }
 
     function salvarApiKey() {
@@ -113,11 +136,6 @@
       salvarEstado();
       alert("Chave salva neste navegador!");
     }
-
-    document.getElementById("modoDoc").addEventListener("change", (e) => {
-      estado.modo = e.target.value;
-      salvarEstado();
-    });
 
     function limparEspacosLetras(txt) {
       return txt
@@ -131,7 +149,6 @@
       if (!total) return [];
 
       if (modo === "lei") {
-        // Agrupa artigos por faixas de páginas ou cria tópicos por ocorrência de Art.
         const encontrados = [];
         for (const p of paginasTexto) {
           const arts = [...p.texto.matchAll(/\bArt\.\s*\d+[º°]?/gi)].map((m) => m[0]);
@@ -150,19 +167,6 @@
         }];
       }
 
-      // Modo Apostila: procura grandes assuntos (IPVA, ITCMD, ICMS e seções principais)
-      const marcos = [
-        { nome: "IPVA", regex: /\bIPVA\b/i },
-        { nome: "ITCMD", regex: /\bITCMD\b/i },
-        { nome: "ICMS — Constituição e Lei Kandir", regex: /\bICMS\b/i },
-        { nome: "ICMS — Substituição Tributária e Diferimento", regex: /SUBSTITUIÇÃO TRIBUTÁRIA/i },
-        { nome: "ICMS — Base de Cálculo e Estabelecimento", regex: /BASE DE CÁLCULO/i },
-        { nome: "ICMS — Creditamento", regex: /CREDITAMENTO/i },
-        { nome: "ICMS — Portal do DIFAL e Essencialidade", regex: /PORTAL DO DIFAL|ESSENCIALIDADE/i },
-        { nome: "ICMS — LC 24/1975 (CONFAZ)", regex: /LC 24\/1975|CONFAZ/i }
-      ];
-
-      // Para apostila como Impostos Estaduais, cria tópicos principais por assunto grande
       const principais = [
         { titulo: "IPVA", regex: /IPVA\s*[-–—]?\s*IMPOSTO SOBRE A PROPRIEDADE/i },
         { titulo: "ITCMD", regex: /ITCMD\s*[-–—]?\s*IMPOSTO TRANSMISSÃO/i },
@@ -171,7 +175,6 @@
 
       const ocorrencias = [];
       for (const item of principais) {
-        // Ignora página de sumário (geralmente pág 1 ou 2)
         const idxPag = paginasTexto.findIndex((p) => p.num > 2 && item.regex.test(p.texto));
         if (idxPag !== -1) {
           ocorrencias.push({ titulo: item.titulo, pagInicio: paginasTexto[idxPag].num });
@@ -191,7 +194,6 @@
         });
       }
 
-      // Fallback: divide a cada 3 páginas para qualquer PDF
       const blocos = [];
       for (let i = 0; i < total; i += 3) {
         const ini = i + 1;
@@ -205,53 +207,143 @@
       return blocos;
     }
 
-    document.getElementById("pdfInput").addEventListener("change", async (e) => {
-      const arquivo = e.target.files[0];
-      if (!arquivo) return;
-
-      document.getElementById("materialStatus").textContent = "Carregando PDF...";
+    async function processarArquivoPdf(arquivo, modo) {
       const buffer = await arquivo.arrayBuffer();
-      pdfDoc = await pdfjsLib.getDocument({ data: buffer }).promise;
-      totalPaginasPdf = pdfDoc.numPages;
+      const pdfDoc = await pdfjsLib.getDocument({ data: buffer }).promise;
+      const totalPaginas = pdfDoc.numPages;
 
       const paginasTexto = [];
-      for (let p = 1; p <= totalPaginasPdf; p++) {
+      for (let p = 1; p <= totalPaginas; p++) {
         const page = await pdfDoc.getPage(p);
         const content = await page.getTextContent();
         const bruto = content.items.map((i) => i.str).join(" ");
         paginasTexto.push({ num: p, texto: limparEspacosLetras(bruto) });
       }
 
-      estado.nomeArquivo = arquivo.name;
-      estado.topicos = detectarTopicos(paginasTexto, estado.modo);
-      estado.indiceAtivo = 0;
-      salvarEstado();
-      await renderizarInterface();
-    });
-
-    function atualizarIntervalo() {
-      const ativo = estado.topicos[estado.indiceAtivo];
-      if (!ativo) return;
-      let ini = parseInt(document.getElementById("pagInicio").value, 10) || 1;
-      let fim = parseInt(document.getElementById("pagFim").value, 10) || ini;
-      if (totalPaginasPdf > 0) {
-        ini = Math.max(1, Math.min(ini, totalPaginasPdf));
-        fim = Math.max(ini, Math.min(fim, totalPaginasPdf));
-      }
-      ativo.pagInicio = ini;
-      ativo.pagFim = fim;
-      salvarEstado();
-      renderizarInterface();
+      const topicos = detectarTopicos(paginasTexto, modo);
+      return { pdfDoc, totalPaginas, topicos };
     }
 
-    async function renderizarPaginasPdf(pagInicio, pagFim) {
+    // Criar nova matéria a partir do PDF
+    document.getElementById("novoPdfInput").addEventListener("change", async (e) => {
+      const arquivo = e.target.files[0];
+      if (!arquivo) return;
+
+      const modo = document.getElementById("modoDoc").value;
+      document.getElementById("statusGeral").textContent = `Processando "${arquivo.name}"...`;
+
+      const { pdfDoc, totalPaginas, topicos } = await processarArquivoPdf(arquivo, modo);
+      const id = "mat_" + Date.now();
+      const nomePadrao = arquivo.name.replace(/\.pdf$/i, "");
+
+      pdfDocsEmMemoria[id] = pdfDoc;
+
+      const novaMateria = {
+        id,
+        nome: nomePadrao,
+        nomeArquivo: arquivo.name,
+        modo,
+        totalPaginas,
+        topicos,
+        indiceAtivo: 0, // onde você parou nesta matéria
+        aulasSalvas: {}
+      };
+
+      estado.materias.push(novaMateria);
+      estado.materiaAtivaId = id;
+      salvarEstado();
+      e.target.value = "";
+      await renderizarTudo();
+    });
+
+    // Substituir o PDF da matéria ativa mantendo aulas já geradas
+    document.getElementById("substituirPdfInput").addEventListener("change", async (e) => {
+      const arquivo = e.target.files[0];
+      const ativa = obterMateriaAtiva();
+      if (!arquivo || !ativa) {
+        alert("Selecione uma matéria primeiro.");
+        return;
+      }
+
+      document.getElementById("statusGeral").textContent = `Atualizando PDF de "${ativa.nome}"...`;
+      const { pdfDoc, totalPaginas, topicos } = await processarArquivoPdf(arquivo, ativa.modo);
+
+      pdfDocsEmMemoria[ativa.id] = pdfDoc;
+      ativa.nomeArquivo = arquivo.name;
+      ativa.totalPaginas = totalPaginas;
+      ativa.topicos = topicos;
+      ativa.indiceAtivo = Math.min(ativa.indiceAtivo || 0, Math.max(0, topicos.length - 1));
+
+      salvarEstado();
+      e.target.value = "";
+      await renderizarTudo();
+    });
+
+    async function selecionarMateria(id) {
+      estado.materiaAtivaId = id;
+      salvarEstado();
+      await renderizarTudo();
+    }
+
+    function renomearMateriaAtiva() {
+      const ativa = obterMateriaAtiva();
+      if (!ativa) return;
+      const novoNome = document.getElementById("inputNomeMateria").value.trim();
+      if (!novoNome) {
+        alert("Digite um nome para a matéria.");
+        return;
+      }
+      ativa.nome = novoNome;
+      salvarEstado();
+      renderizarBarraMaterias();
+      atualizarCabecalhoMateria();
+    }
+
+    async function excluirMateriaAtiva() {
+      const ativa = obterMateriaAtiva();
+      if (!ativa) return;
+      const confirmar = confirm(`Excluir a matéria "${ativa.nome}"?`);
+      if (!confirmar) return;
+
+      delete pdfDocsEmMemoria[ativa.id];
+      estado.materias = estado.materias.filter((m) => m.id !== ativa.id);
+      estado.materiaAtivaId = estado.materias[0]?.id || null;
+      salvarEstado();
+      await renderizarTudo();
+    }
+
+    function atualizarIntervalo() {
+      const ativa = obterMateriaAtiva();
+      if (!ativa) return;
+      const topico = ativa.topicos[ativa.indiceAtivo];
+      if (!topico) return;
+
+      let ini = parseInt(document.getElementById("pagInicio").value, 10) || 1;
+      let fim = parseInt(document.getElementById("pagFim").value, 10) || ini;
+
+      if (ativa.totalPaginas > 0) {
+        ini = Math.max(1, Math.min(ini, ativa.totalPaginas));
+        fim = Math.max(ini, Math.min(fim, ativa.totalPaginas));
+      }
+
+      topico.pagInicio = ini;
+      topico.pagFim = fim;
+      salvarEstado();
+      renderizarTudo();
+    }
+
+    async function renderizarPaginasPdf(materia, pagInicio, pagFim) {
       const viewer = document.getElementById("visualizadorPdf");
       viewer.innerHTML = "";
 
+      const pdfDoc = pdfDocsEmMemoria[materia.id];
       if (!pdfDoc) {
         viewer.innerHTML =
-          `<span class="meta">Tópico selecionado: páginas ${pagInicio} a ${pagFim}. ` +
-          `Reenvie o arquivo "${estado.nomeArquivo || "PDF"}" se quiser visualizar as páginas renderizadas.</span>`;
+          `<div style="text-align:center; padding:20px;">` +
+          `<div class="meta" style="margin-bottom:10px;">` +
+          `Matéria salva: <strong>${materia.nome}</strong> • Parou no tópico <strong>${materia.topicos[materia.indiceAtivo]?.titulo || "-"}</strong> (Páginas ${pagInicio} a ${pagFim}).<br/>` +
+          `Para visualizar as páginas em PDF nesta sessão, clique em <strong>"Substituir PDF da Matéria"</strong> e selecione o arquivo <strong>${materia.nomeArquivo || "PDF"}</strong>.` +
+          `</div></div>`;
         return;
       }
 
@@ -264,7 +356,7 @@
 
         const label = document.createElement("div");
         label.className = "page-label";
-        label.textContent = `Página ${p} de ${totalPaginasPdf}`;
+        label.textContent = `Página ${p} de ${materia.totalPaginas || pdfDoc.numPages}`;
 
         const canvas = document.createElement("canvas");
         canvas.className = "pdf-page";
@@ -280,7 +372,8 @@
       }
     }
 
-    async function extrairTextoIntervalo(pagInicio, pagFim) {
+    async function extrairTextoIntervalo(materiaId, pagInicio, pagFim) {
+      const pdfDoc = pdfDocsEmMemoria[materiaId];
       if (!pdfDoc) return "";
       let texto = "";
       for (let p = pagInicio; p <= pagFim; p++) {
@@ -291,66 +384,119 @@
       return texto;
     }
 
-    async function renderizarInterface() {
+    function renderizarBarraMaterias() {
+      const barra = document.getElementById("barraMaterias");
+      barra.innerHTML = `<span class="meta">Matérias do dia:</span>`;
+
+      if (!estado.materias.length) {
+        barra.innerHTML += `<span class="meta">Nenhuma matéria salva ainda. Clique em "+ Nova Matéria (PDF)".</span>`;
+        return;
+      }
+
+      estado.materias.forEach((m) => {
+        const btn = document.createElement("button");
+        btn.className = "subject-chip" + (m.id === estado.materiaAtivaId ? " active" : "");
+        const topicoAtual = m.topicos[m.indiceAtivo]?.titulo || "Início";
+        btn.title = `Parou em: ${topicoAtual}`;
+        btn.textContent = `${m.nome} (${topicoAtual})`;
+        btn.onclick = () => selecionarMateria(m.id);
+        barra.appendChild(btn);
+      });
+    }
+
+    function atualizarCabecalhoMateria() {
+      const ativa = obterMateriaAtiva();
+      const controles = document.getElementById("controlesMateriaAtiva");
+
+      if (!ativa) {
+        document.getElementById("statusGeral").textContent = "Nenhuma matéria selecionada";
+        controles.style.display = "none";
+        return;
+      }
+
+      controles.style.display = "flex";
+      document.getElementById("inputNomeMateria").value = ativa.nome;
+      document.getElementById("modoDoc").value = ativa.modo || "apostila";
+      const topicoAtual = ativa.topicos[ativa.indiceAtivo]?.titulo || "-";
+      document.getElementById("statusGeral").textContent =
+        `Matéria: ${ativa.nome} • Arquivo: ${ativa.nomeArquivo || "PDF"} • Parou em: ${topicoAtual}`;
+    }
+
+    async function renderizarTudo() {
+      renderizarBarraMaterias();
+      atualizarCabecalhoMateria();
+
+      const ativa = obterMateriaAtiva();
       const listaEl = document.getElementById("listaTopicos");
       listaEl.innerHTML = "";
 
-      if (estado.nomeArquivo) {
-        document.getElementById("materialStatus").textContent =
-          `Arquivo: ${estado.nomeArquivo} • ${estado.topicos.length} tópico(s)`;
+      if (!ativa) {
+        listaEl.textContent = "Adicione uma matéria em PDF para começar.";
+        document.getElementById("tituloTopicoAtivo").textContent = "Selecione uma matéria ou tópico";
+        document.getElementById("barraPaginas").style.display = "none";
+        document.getElementById("visualizadorPdf").innerHTML =
+          '<span class="meta">As páginas do PDF desse tópico aparecerão aqui como visualizador.</span>';
+        return;
       }
 
-      estado.topicos.forEach((topico, idx) => {
+      ativa.topicos.forEach((topico, idx) => {
         const btn = document.createElement("button");
-        btn.className = "topic-btn" + (idx === estado.indiceAtivo ? " active" : "");
-        const temAula = estado.aulasSalvas[topico.titulo] ? " ✅" : "";
+        btn.className = "topic-btn" + (idx === ativa.indiceAtivo ? " active" : "");
+        const temAula = ativa.aulasSalvas?.[topico.titulo] ? " ✅" : "";
+        const parouAqui = idx === ativa.indiceAtivo ? " • Parou aqui" : "";
         btn.innerHTML = `
           ${idx + 1}. ${topico.titulo}${temAula}
-          <span class="topic-sub">Páginas ${topico.pagInicio} até ${topico.pagFim}</span>
+          <span class="topic-sub">Páginas ${topico.pagInicio} até ${topico.pagFim}${parouAqui}</span>
         `;
         btn.onclick = async () => {
-          estado.indiceAtivo = idx;
+          ativa.indiceAtivo = idx;
           salvarEstado();
-          await renderizarInterface();
+          await renderizarTudo();
         };
         listaEl.appendChild(btn);
       });
 
-      const ativo = estado.topicos[estado.indiceAtivo];
-      if (!ativo) return;
+      const topicoAtivo = ativa.topicos[ativa.indiceAtivo];
+      if (!topicoAtivo) return;
 
-      document.getElementById("tituloTopicoAtivo").textContent = ativo.titulo;
+      document.getElementById("tituloTopicoAtivo").textContent = topicoAtivo.titulo;
       document.getElementById("barraPaginas").style.display = "flex";
-      document.getElementById("pagInicio").value = ativo.pagInicio;
-      document.getElementById("pagFim").value = ativo.pagFim;
+      document.getElementById("pagInicio").value = topicoAtivo.pagInicio;
+      document.getElementById("pagFim").value = topicoAtivo.pagFim;
 
-      if (estado.aulasSalvas[ativo.titulo]) {
-        document.getElementById("infoSalvo").textContent = "• Aula salva neste navegador";
-        document.getElementById("resultadoAula").textContent = estado.aulasSalvas[ativo.titulo];
+      if (ativa.aulasSalvas?.[topicoAtivo.titulo]) {
+        document.getElementById("infoSalvo").textContent = "• Aula salva para este tópico";
+        document.getElementById("resultadoAula").textContent = ativa.aulasSalvas[topicoAtivo.titulo];
       } else {
         document.getElementById("infoSalvo").textContent = "";
         document.getElementById("resultadoAula").textContent =
           'Com dúvida no assunto? Clique em "Dê uma aula completa sobre esse assunto".';
       }
 
-      await renderizarPaginasPdf(ativo.pagInicio, ativo.pagFim);
+      await renderizarPaginasPdf(ativa, topicoAtivo.pagInicio, topicoAtivo.pagFim);
     }
 
     async function gerarAulaCompleta() {
-      const ativo = estado.topicos[estado.indiceAtivo];
-      if (!ativo) {
-        alert("Selecione um tópico primeiro.");
+      const ativa = obterMateriaAtiva();
+      const topicoAtivo = ativa?.topicos[ativa.indiceAtivo];
+      if (!ativa || !topicoAtivo) {
+        alert("Selecione uma matéria e um tópico primeiro.");
         return;
       }
 
       const resEl = document.getElementById("resultadoAula");
-      resEl.textContent = `Extraindo páginas ${ativo.pagInicio} a ${ativo.pagFim} e preparando a aula...`;
+      resEl.textContent = `Preparando aula de "${ativa.nome}" — ${topicoAtivo.titulo}...`;
 
-      const conteudoPaginas = await extrairTextoIntervalo(ativo.pagInicio, ativo.pagFim);
+      const conteudoPaginas = await extrairTextoIntervalo(
+        ativa.id,
+        topicoAtivo.pagInicio,
+        topicoAtivo.pagFim
+      );
 
       const prompt = `Você é um mentor especialista para o cargo de Auditor Fiscal. Fale em tom informal, direto e parceiro.
-Assunto selecionado: ${ativo.titulo} (Páginas ${ativo.pagInicio} a ${ativo.pagFim})
-Tipo de material: ${estado.modo}
+Matéria: ${ativa.nome}
+Assunto selecionado: ${topicoAtivo.titulo} (Páginas ${topicoAtivo.pagInicio} a ${topicoAtivo.pagFim})
+Tipo de material: ${ativa.modo}
 Conteúdo das páginas selecionadas:
 ${conteudoPaginas.slice(0, 12000)}
 
@@ -383,15 +529,16 @@ Entregue uma aula completa estruturada exatamente nestas 4 partes:
           data?.candidates?.[0]?.content?.parts?.[0]?.text ||
           JSON.stringify(data, null, 2);
 
-        estado.aulasSalvas[ativo.titulo] = textoAula;
+        if (!ativa.aulasSalvas) ativa.aulasSalvas = {};
+        ativa.aulasSalvas[topicoAtivo.titulo] = textoAula;
         salvarEstado();
-        await renderizarInterface();
+        await renderizarTudo();
       } catch (err) {
         resEl.textContent = "Erro ao chamar a API: " + err.message;
       }
     }
 
-    renderizarInterface();
+    renderizarTudo();
   </script>
 </body>
 </html>
