@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estudo IA — Apostilas & Leis</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #111827; color: #f9fafb; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+    .topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: #1f2937; padding: 15px; border-radius: 10px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
+    @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #1f2937; border-radius: 10px; padding: 15px; }
+    .topic-btn { width: 100%; text-align: left; background: #374151; color: #fff; border: none; padding: 10px; border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+    .topic-btn.active { background: #2563eb; font-weight: bold; }
+    button.primary { background: #10b981; color: #06281e; font-weight: bold; border: none; padding: 10px 14px; border-radius: 8px; cursor: pointer; }
+    button.secondary { background: #4b5563; color: #fff; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+    select, input[type="password"] { padding: 8px; border-radius: 6px; border: 1px solid #4b5563; background: #111827; color: #fff; }
+    pre { white-space: pre-wrap; background: #111827; padding: 14px; border-radius: 8px; line-height: 1.5; }
+    .meta { font-size: 12px; color: #9ca3af; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div>
+        <strong>Laboratório de Estudo com IA</strong>
+        <div class="meta" id="materialStatus">Nenhum PDF carregado ainda</div>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <select id="modoDoc">
+          <option value="apostila">Modo: Apostila / Resumo</option>
+          <option value="lei">Modo: Lei (Câmara/Senado)</option>
+        </select>
+        <label class="secondary" style="cursor:pointer;">
+          Subir / Substituir PDF
+          <input type="file" id="pdfInput" accept="application/pdf" style="display:none;" />
+        </label>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <label style="font-size:13px; color:#d1d5db;">Chave API Gemini (opcional no teste — salva só no seu navegador):</label><br/>
+      <input type="password" id="apiKeyInput" placeholder="Cole sua API key aqui ou deixe vazio para copiar o prompt" style="width:100%; max-width:460px; margin-top:6px;" />
+      <button class="secondary" onclick="salvarApiKey()">Salvar chave</button>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Tópicos / Assuntos</h3>
+        <div id="listaTopicos">Envie um PDF para extrair os tópicos.</div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h3 id="tituloTopicoAtivo" style="margin:0;">Selecione um tópico</h3>
+          <button class="primary" onclick="gerarAulaCompleta()">Dê uma aula completa sobre esse assunto</button>
+        </div>
+        <div class="meta" id="infoSalvo"></div>
+
+        <h4>Conteúdo do Tópico Selecionado</h4>
+        <pre id="conteudoTopicoAtivo">Nenhum assunto selecionado.</pre>
+
+        <h4>Aula Completa (IA)</h4>
+        <pre id="resultadoAula">Clique em "Dê uma aula completa sobre esse assunto" para gerar.</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+    const STORAGE_KEY = "prototipo_estudo_ia_v1";
+    let estado = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+      nomeArquivo: null,
+      modo: "apostila",
+      topicos: [],
+      indiceAtivo: 0,
+      aulasSalvas: {},
+      apiKey: ""
+    };
+
+    document.getElementById("apiKeyInput").value = estado.apiKey || "";
+    document.getElementById("modoDoc").value = estado.modo || "apostila";
+
+    function salvarEstado() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(estado));
+    }
+
+    function salvarApiKey() {
+      estado.apiKey = document.getElementById("apiKeyInput").value.trim();
+      salvarEstado();
+      alert("Chave salva localmente neste navegador!");
+    }
+
+    document.getElementById("modoDoc").addEventListener("change", (e) => {
+      estado.modo = e.target.value;
+      salvarEstado();
+    });
+
+    document.getElementById("pdfInput").addEventListener("change", async (e) => {
+      const arquivo = e.target.files[0];
+      if (!arquivo) return;
+
+      document.getElementById("materialStatus").textContent = "Lendo PDF e separando tópicos...";
+      const buffer = await arquivo.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+
+      let textoCompleto = "";
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const strings = content.items.map((item) => item.str).join(" ");
+        textoCompleto += `\n[Pág ${p}] ${strings}\n`;
+      }
+
+      const novosTopicos = fatiarTexto(textoCompleto, estado.modo);
+
+      // Substitui o PDF mantendo aulas já salvas para títulos iguais
+      estado.nomeArquivo = arquivo.name;
+      estado.topicos = novosTopicos;
+      estado.indiceAtivo = 0;
+      salvarEstado();
+      renderizarTudo();
+    });
+
+    function fatiarTexto(texto, modo) {
+      const regex = modo === "lei"
+        ? /(?=\bArt\.\s*\d+[º°]?)/g
+        : /(?=\n[A-ZÀ-Ú][A-ZÀ-Ú\s\-]{4,}(?:\s|\n))/g;
+
+      const blocos = texto.split(regex).map((b) => b.trim()).filter((b) => b.length > 80);
+      if (blocos.length === 0) {
+        return [{ titulo: "Documento Completo", conteudo: texto.slice(0, 12000) }];
+      }
+
+      return blocos.slice(0, 60).map((bloco, idx) => {
+        const primeiraLinha = bloco.split("\n")[0].replace(/\[Pág \d+\]/g, "").trim();
+        const titulo = primeiraLinha.slice(0, 80) || `Tópico ${idx + 1}`;
+        return { titulo, conteudo: bloco.slice(0, 10000) };
+      });
+    }
+
+    function renderizarTudo() {
+      const listaEl = document.getElementById("listaTopicos");
+      listaEl.innerHTML = "";
+
+      if (estado.nomeArquivo) {
+        document.getElementById("materialStatus").textContent =
+          `Arquivo ativo: ${estado.nomeArquivo} (${estado.topicos.length} tópicos)`;
+      }
+
+      estado.topicos.forEach((topico, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "topic-btn" + (idx === estado.indiceAtivo ? " active" : "");
+        const temAula = estado.aulasSalvas[topico.titulo] ? " ✅" : "";
+        btn.textContent = `${idx + 1}. ${topico.titulo}${temAula}`;
+        btn.onclick = () => {
+          estado.indiceAtivo = idx;
+          salvarEstado();
+          renderizarTudo();
+        };
+        listaEl.appendChild(btn);
+      });
+
+      const ativo = estado.topicos[estado.indiceAtivo];
+      if (!ativo) return;
+
+      document.getElementById("tituloTopicoAtivo").textContent = ativo.titulo;
+      document.getElementById("conteudoTopicoAtivo").textContent = ativo.conteudo;
+
+      if (estado.aulasSalvas[ativo.titulo]) {
+        document.getElementById("infoSalvo").textContent = "Aula carregada do cache salvo.";
+        document.getElementById("resultadoAula").textContent = estado.aulasSalvas[ativo.titulo];
+      } else {
+        document.getElementById("infoSalvo").textContent = "Ainda não gerada para este tópico.";
+        document.getElementById("resultadoAula").textContent =
+          'Clique em "Dê uma aula completa sobre esse assunto".';
+      }
+    }
+
+    async function gerarAulaCompleta() {
+      const ativo = estado.topicos[estado.indiceAtivo];
+      if (!ativo) {
+        alert("Envie um PDF e escolha um tópico primeiro.");
+        return;
+      }
+
+      const prompt = `Você é um mentor para o cargo de Auditor Fiscal. Fale em tom informal, direto e parceiro.
+Assunto selecionado: ${ativo.titulo}
+Tipo de material: ${estado.modo}
+Conteúdo base:
+${ativo.conteudo}
+
+Entregue uma aula completa estruturada exatamente nestas 4 partes:
+1. Explicação completa do básico ao avançado (linguagem simples e fácil de fixar, com analogias).
+2. Jurisprudência atual e vigente e impacto prático hoje.
+3. Caso prático realista na pele de um Auditor Fiscal (com números, contas ou enquadramento).
+4. Pegadinhas clássicas de banca e exceções.`;
+
+      const resEl = document.getElementById("resultadoAula");
+      if (!estado.apiKey) {
+        resEl.textContent =
+          "Sem chave API configurada — aqui está o prompt pronto para você colar na IA:\n\n" + prompt;
+        return;
+      }
+
+      resEl.textContent = "Gerando aula completa com IA...";
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(estado.apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }]
+            })
+          }
+        );
+        const data = await resp.json();
+        const textoAula =
+          data?.candidates?.[0]?.content?.parts?.[0]?.text ||
+          JSON.stringify(data, null, 2);
+
+        estado.aulasSalvas[ativo.titulo] = textoAula;
+        salvarEstado();
+        renderizarTudo();
+      } catch (err) {
+        resEl.textContent = "Erro ao chamar a API: " + err.message;
+      }
+    }
+
+    renderizarTudo();
+  </script>
+</body>
+</html>
